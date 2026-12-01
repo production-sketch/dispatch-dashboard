@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BGSG Dispatch &amp; Orders</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: plant-floor control board, calm and exact
+   IDEA: the dispatch whiteboard in the planning office, kept live from the Google Sheet
+   PICTURE: month calendar of trucks going out; order register with balance bars
+   COLOUR and TYPE: deep sea header, sky + signal pink accents; Hanken Grotesk
+   LAYOUT: sticky header with two modules, stats strip, main board, detail list */
+:root{color-scheme:light dark;
+--bg:light-dark(#f4f7fb,#081a2e);--card:light-dark(#ffffff,#0d2540);--ink:light-dark(#0a2540,#e8f1fa);--mut:light-dark(#5b6b7f,#9db0c4);
+--line:light-dark(#dde5ee,#1d3a5a);--soft:light-dark(#eef3f8,#112d4b);--sea:#0a2540;--sky:#8fd3ff;--pink:#ff5c8a;
+--acc:light-dark(#1769c2,#8fd3ff);--accs:light-dark(#e3f1ff,#123a60);--ok:light-dark(#137a43,#5fd69a);--oks:light-dark(#e4f6ec,#0f3b2a);
+--warn:light-dark(#a35a00,#ffc46b);--warns:light-dark(#fff2dc,#3d2c0d);--bad:light-dark(#c0244f,#ff8aa9);--bads:light-dark(#ffe6ed,#44162a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+header{background:var(--sea);color:#fff;position:sticky;top:0;z-index:20}
+.hd{max-width:1500px;margin:0 auto;padding:12px max(2vw,14px);display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.hd h1{margin:0;font-size:20px;font-weight:600;letter-spacing:-.01em}
+.hd h1 span{font-weight:300;color:var(--sky)}
+.sync{font-size:13px;color:#b9cde2;display:flex;align-items:center;gap:6px}
+.dot{width:8px;height:8px;border-radius:50%;background:#5fd69a;flex:none}.dot.load{background:var(--sky);animation:p 1s infinite}.dot.err{background:var(--pink)}
+@keyframes p{50%{opacity:.3}}@media(prefers-reduced-motion:reduce){.dot.load{animation:none}}
+nav{display:flex;gap:4px;margin-left:auto;flex-wrap:wrap}
+nav a,.hbtn{color:#cfe0f0;text-decoration:none;padding:9px 14px;border-radius:8px;font-weight:500;border:1px solid transparent;background:none;font:inherit;cursor:pointer;min-height:40px}
+nav a.on{background:#fff;color:var(--sea)}.hbtn{border-color:#2c4c6e}.hbtn:hover,nav a:hover{border-color:#4b6d90}
+main{max-width:1500px;margin:0 auto;padding:16px max(2vw,14px) 40px}
+.hidden{display:none!important}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.stat b{display:block;font-size:clamp(22px,2.4vw,28px);font-weight:600;font-variant-numeric:tabular-nums;line-height:1.15}
+.stat span{font-size:13px;color:var(--mut)}.stat.alert b{color:var(--bad)}.stat.warn b{color:var(--warn)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.bar h2{margin:0;font-size:22px;font-weight:600;min-width:190px}
+.grow{flex:1}
+input,select,.btn{font:inherit;font-size:15px;padding:8px 11px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);min-height:40px}
+input:focus-visible,select:focus-visible,.btn:focus-visible,a:focus-visible,.chip:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.btn{cursor:pointer;font-weight:500}.btn:hover{background:var(--soft)}
+/* calendar */
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.dow{background:var(--soft);padding:7px;font-size:13px;font-weight:600;color:var(--mut);text-align:center}
+.day{background:var(--card);min-height:118px;padding:6px;display:flex;flex-direction:column;gap:4px}
+.day.oth{background:var(--bg)}.day.oth .dn{opacity:.45}
+.day.today{box-shadow:inset 0 0 0 2px var(--pink)}
+.dn{display:flex;justify-content:space-between;font-size:13px;font-weight:600;color:var(--mut)}
+.dn em{font-style:normal;font-weight:500;font-variant-numeric:tabular-nums}
+.chip{display:block;width:100%;text-align:left;border:0;border-left:3px solid var(--c,var(--acc));background:var(--accs);color:var(--ink);border-radius:6px;padding:4px 6px;font:inherit;font-size:13px;line-height:1.25;cursor:pointer}
+.chip .c{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip .l{color:var(--mut);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.chip.past{opacity:.6}.chip:hover{filter:brightness(.97)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mut);margin-top:10px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+/* tables */
+.tw{overflow:auto;border:1px solid var(--line);border-radius:10px;max-height:72vh;background:var(--card)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap;vertical-align:top}
+th{position:sticky;top:0;background:var(--soft);font-size:13px;font-weight:600;color:var(--mut);z-index:1;cursor:pointer;user-select:none}
+th.s::after{content:" ▾"}th.s.up::after{content:" ▴"}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+td.w{white-space:normal;min-width:220px}
+tr:hover td{background:var(--soft)}
+.tot td{font-weight:700;background:var(--soft)}
+.badge{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600;white-space:nowrap}
+.b-open{background:var(--warns);color:var(--warn)}.b-part{background:var(--accs);color:var(--acc)}.b-done{background:var(--oks);color:var(--ok)}.b-bad{background:var(--bads);color:var(--bad)}
+.prog{width:90px;height:7px;background:var(--soft);border-radius:9px;overflow:hidden;display:inline-block;vertical-align:middle;margin-right:6px}
+.prog i{display:block;height:100%;background:var(--ok)}
+.age-hi{color:var(--bad);font-weight:600}.age-md{color:var(--warn);font-weight:600}
+.np{color:var(--bad);font-weight:600}.pl{color:var(--acc);font-weight:600}
+.split{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px;align-items:start}
+.cl h3{margin:0 0 8px;font-size:16px}
+.crow{display:block;width:100%;border:0;background:none;color:var(--ink);text-align:left;padding:6px 4px;border-radius:6px;cursor:pointer;font:inherit;font-size:14px}
+.crow:hover,.crow.on{background:var(--soft)}
+.crow .t{display:flex;justify-content:space-between;gap:8px}.crow .t span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crow .t span:last-child{font-variant-numeric:tabular-nums;font-weight:600}
+.crow .m{height:5px;background:var(--soft);border-radius:5px;margin-top:3px;overflow:hidden}.crow .m i{display:block;height:100%;background:var(--pink)}
+h3.sec{margin:18px 0 10px;font-size:17px}
+.empty{padding:28px;text-align:center;color:var(--mut)}
+.err{background:var(--bads);color:var(--bad);border-radius:10px;padding:12px 14px;margin-bottom:12px}
+.note{font-size:13px;color:var(--mut);margin-top:8px}
+.ov{position:fixed;inset:0;background:rgba(5,18,32,.5);display:none;align-items:flex-start;justify-content:center;padding:50px 14px;z-index:50;overflow:auto}
+.ov.show{display:flex}
+.modal{background:var(--card);border-radius:14px;max-width:820px;width:100%;padding:18px;box-shadow:0 20px 50px rgba(0,0,0,.3)}
+.modal h3{margin:0 0 4px;font-size:20px}.meta{color:var(--mut);font-size:14px;display:flex;gap:14px;flex-wrap:wrap;margin-bottom:12px}
+.foot{display:flex;justify-content:flex-end;margin-top:12px}
+@media(max-width:900px){.split{grid-template-columns:minmax(0,1fr)}.cl{order:-1}}
+@media(max-width:640px){.cal{display:none}.hd h1{font-size:18px}nav{margin-left:0;width:100%}nav a{flex:1;text-align:center}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 8px;padding-inline-start:8.5em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut);font-size:12px}.stack td:empty{display:none}.tw{max-height:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent.replace(/[▾▴]/g,'')||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header><div class="hd">
+  <h1>BGSG <span>Dispatch &amp; Orders</span></h1>
+  <span class="sync"><i class="dot load" id="dot"></i><span id="sync">Loading from Google Sheet…</span></span>
+  <button class="hbtn" id="refresh" title="Reload from Google Sheet">↻ Refresh</button>
+  <nav><a href="#calendar" id="t-calendar">Dispatch Calendar</a><a href="#orders" id="t-orders">Order Register</a></nav>
+</div></header>
+<main>
+<div id="err" class="err hidden"></div>
+
+<section id="v-calendar">
+  <div class="stats" id="cStats"></div>
+  <div class="card">
+    <div class="bar">
+      <button class="btn" id="prev" aria-label="Previous month">‹</button>
+      <h2 id="mTitle"></h2>
+      <button class="btn" id="next" aria-label="Next month">›</button>
+      <button class="btn" id="tdy">Today</button>
+      <span class="grow"></span>
+      <select id="cClient"><option value="">All clients</option></select>
+      <select id="cFrom"><option value="">All plants</option></select>
+    </div>
+    <div class="cal" id="cal"></div>
+    <div class="legend" id="legend"></div>
+  </div>
+  <h3 class="sec" id="listTitle">Dispatch list</h3>
+  <div class="tw"><table class="stack" id="dList"></table></div>
+</section>
+
+<section id="v-orders" class="hidden">
+  <div class="stats" id="oStats"></div>
+  <div class="split">
+    <div>
+      <div class="bar">
+        <input id="oQ" class="grow" placeholder="Search customer, item, OC no, item ID…" style="min-width:220px">
+        <select id="oState">
+          <option value="open">Pending (balance &gt; 0)</option>
+          <option value="noplan">Pending – not planned</option>
+          <option value="tclose">Fully dispatched – OC to close</option>
+          <option value="closed">Completed</option>
+          <option value="">All orders</option>
+        </select>
+        <select id="oClient"><option value="">All customers</option></select>
+        <button class="btn" id="csv">⬇ CSV</button>
+      </div>
+      <div class="tw"><table class="stack" id="oTable"></table></div>
+      <p class="note">Dispatched = Order Qty − Balance. Negative balance = supplied more than ordered. “Planned” comes from the Dispatch Sheet, matched by OC No + Item Name.</p>
+    </div>
+    <div class="card cl"><h3>Pending balance by customer</h3><div id="cList"></div></div>
+  </div>
+</section>
+</main>
+<div class="ov" id="ov"><div class="modal" id="modal" role="dialog" aria-modal="true"></div></div>
+
+<script>
+{
+const SHEET_ID='1uguxhFkA0RC935Lhu8_MxnZIDZmZ4iL8i1Ph7Zi6-aM';
+const TAB_ORDERS='Order sheet', TAB_DISPATCH='Dispatch Sheet';
+const REFRESH_MIN=5;
+const PLANT_COL=['#1769c2','#ff5c8a','#13a36b','#c27a00','#7b4bd6','#0aa5b8'];
+
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const key=s=>String(s??'').toLowerCase().replace(/[^a-z0-9]/g,'');
+const num=v=>{if(typeof v==='number')return v;const x=parseFloat(String(v??'').replace(/,/g,''));return isNaN(x)?0:x};
+const fmtN=v=>Math.round(num(v)).toLocaleString('en-IN');
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const fmtD=s=>{if(!s)return'';const[y,m,d]=s.split('-');return d+' '+MON[+m-1]+(y!=String(new Date().getFullYear())?' '+y.slice(2):'')};
+const TODAY=iso(new Date());
+const dayDiff=(a,b)=>Math.round((new Date(b+'T00:00')-new Date(a+'T00:00'))/864e5);
+
+/* ---------- Google Sheet via gviz JSONP (no CORS, works from any host) ---------- */
+function gviz(sheet){
+  return new Promise((res,rej)=>{
+    const cb='__g'+Math.random().toString(36).slice(2), s=document.createElement('script');
+    const done=()=>{clearTimeout(t);try{delete window[cb]}catch(e){window[cb]=undefined}s.remove()};
+    const t=setTimeout(()=>{done();rej(new Error('Google Sheet did not respond'))},25000);
+    window[cb]=r=>{done();if(!r||r.status==='error'){const e=r&&r.errors&&r.errors[0];rej(new Error((e&&(e.detailed_message||e.message))||'Sheet error'))}else res(r.table)};
+    s.onerror=()=>{done();rej(new Error('Could not reach Google Sheets – check the sheet is shared “Anyone with the link can view”'))};
+    s.src='https://docs.google.com/spreadsheets/d/'+SHEET_ID+'/gviz/tq?tqx=out:json;responseHandler:'+cb+'&headers=1&sheet='+encodeURIComponent(sheet)+'&_='+Date.now();
+    document.head.appendChild(s);
+  });
+}
+function cellDate(c){
+  if(!c||c.v==null||c.v==='')return'';
+  const m=String(c.v).match(/^Date\((\d+),(\d+),(\d+)/);
+  if(m)return m[1]+'-'+pad(+m[2]+1)+'-'+pad(m[3]);
+  return parseDateText(c.f!=null?c.f:c.v);
+}
+function parseDateText(v){
+  const s=String(v).trim(); let m;
+  if(m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))return m[1]+'-'+pad(m[2])+'-'+pad(m[3]);
+  if(m=s.match(/^(\d{1,2})[\/\-. ](\d{1,2})[\/\-. ](\d{2,4})$/)){const y=m[3].length===2?'20'+m[3]:m[3];return y+'-'+pad(m[2])+'-'+pad(m[1])}
+  if(m=s.match(/^(\d{1,2})[\-\s]([A-Za-z]{3})[A-Za-z]*[\-\s,]*(\d{2,4})?$/)){const mi=MON.findIndex(x=>x.toLowerCase()===m[2].toLowerCase());if(mi>=0){const y=m[3]?(m[3].length===2?'20'+m[3]:m[3]):new Date().getFullYear();return y+'-'+pad(mi+1)+'-'+pad(m[1])}}
+  return'';
+}
+function toRecords(tb){
+  let labels=tb.cols.map(c=>c.label||''), rows=tb.rows||[];
+  if(labels.every(l=>!l)&&rows.length){labels=rows[0].c.map(c=>c?String(c.v??''):'');rows=rows.slice(1)}
+  const ks=labels.map(key);
+  return rows.map(r=>{const o={};ks.forEach((k,i)=>{if(k&&!(k in o))o[k]=(r.c||[])[i]||null});return o});
+}
+const txt=c=>c==null||c.v==null?'':String(typeof c.v==='string'&&!/^Date\(/.test(c.v)?c.v:(c.f!=null?c.f:c.v)).trim();
+const val=c=>c==null?0:num(c.v);
+
+let ORD=[],DIS=[],loaded=false;
+function buildOrders(recs){
+  return recs.map(r=>{
+    const qty=val(r.orderqty), bal=r.balance&&r.balance.v!=null?val(r.balance):qty, st=txt(r.currentstatus);
+    let state='open';
+    if(/complete/i.test(st)&&!/partial/i.test(st))state='closed'; else if(bal<=0)state='tclose';
+    return{cust:txt(r.customername),item:txt(r.itemname),itemid:txt(r.itemid),oc:txt(r.ocnumber),ocdate:cellDate(r.ocdate),
+      ddate:cellDate(r.dispatchdate),ddtext:txt(r.dispatchdate),remark:txt(r.remark),shipto:txt(r.shipto),crm:txt(r.crmname),
+      qty,bal,disp:qty-bal,status:st||'Pending',state};
+  }).filter(o=>o.cust&&o.item&&key(o.cust)!=='customername');
+}
+function buildDispatch(recs){
+  return recs.map(r=>({date:cellDate(r.date),oc:txt(r.ocno),client:txt(r.clientname),item:txt(r.itemname),qty:val(r.qty),
+    shipto:txt(r.shipto),ready:cellDate(r.readyby),readyText:txt(r.readyby),veh:txt(r.vehiclesize),from:txt(r.from)}))
+    .filter(d=>(d.client||d.item)&&key(d.client)!=='clientname');
+}
+const lineKey=(oc,item)=>key(oc)+'|'+key(item);
+let planIdx={},ordIdx={};
+function indexAll(){
+  planIdx={};ordIdx={};
+  DIS.forEach(d=>{(planIdx[lineKey(d.oc,d.item)]=planIdx[lineKey(d.oc,d.item)]||[]).push(d)});
+  ORD.forEach(o=>{ordIdx[lineKey(o.oc,o.item)]=o});
+  ORD.forEach(o=>{
+    const ps=(planIdx[lineKey(o.oc,o.item)]||[]).filter(p=>p.date);
+    const up=ps.filter(p=>p.date>=TODAY).sort((a,b)=>a.date.localeCompare(b.date));
+    o.next=up[0]||null; o.planQty=up.reduce((s,p)=>s+p.qty,0);
+    if(!o.next&&o.ddate&&o.ddate>=TODAY)o.next={date:o.ddate,qty:0};
+  });
+}
+
+async function load(){
+  $('dot').className='dot load';$('sync').textContent='Syncing with Google Sheet…';
+  try{
+    const[o,d]=await Promise.all([gviz(TAB_ORDERS),gviz(TAB_DISPATCH)]);
+    ORD=buildOrders(toRecords(o));DIS=buildDispatch(toRecords(d));indexAll();loaded=true;
+    $('err').classList.add('hidden');$('dot').className='dot';
+    $('sync').textContent='Live from Google Sheet · synced '+new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'});
+    fillFilters();render();
+  }catch(e){
+    $('dot').className='dot err';$('sync').textContent='Sync failed';
+    $('err').textContent='Could not load the Google Sheet: '+e.message+(loaded?' (showing last loaded data)':'');$('err').classList.remove('hidden');
+    if(!loaded)render();
+  }
+}
+function fillSel(id,vals,first){const s=$(id),cur=s.value;s.innerHTML='<option value="">'+first+'</option>'+vals.map(v=>'<option>'+esc(v)+'</option>').join('');if(vals.includes(cur))s.value=cur}
+function fillFilters(){
+  const u=a=>[...new Set(a.filter(Boolean))].sort((x,y)=>x.localeCompare(y));
+  fillSel('cClient',u(DIS.map(d=>d.client)),'All clients');
+  fillSel('cFrom',u(DIS.map(d=>d.from)),'All plants');
+  fillSel('oClient',u(ORD.map(o=>o.cust)),'All customers');
+}
+
+/* ---------- views ---------- */
+let view='calendar',month=new Date(new Date().getFullYear(),new Date().getMonth(),1);
+function setView(v){view=v==='orders'?'orders':'calendar';
+  ['calendar','orders'].forEach(x=>{$('v-'+x).classList.toggle('hidden',x!==view);$('t-'+x).classList.toggle('on',x===view)});render()}
+window.addEventListener('hashchange',()=>setView(location.hash.slice(1)));
+function render(){view==='orders'?renderOrders():renderCal()}
+
+/* ---------- calendar ---------- */
+const plants=()=>[...new Set(DIS.map(d=>d.from||'—'))];
+const plantCol=f=>PLANT_COL[Math.max(0,plants().indexOf(f||'—'))%PLANT_COL.length];
+function filteredDis(){const c=$('cClient').value,f=$('cFrom').value;return DIS.filter(d=>(!c||d.client===c)&&(!f||d.from===f))}
+function groupPlans(rows){
+  const g={};rows.forEach(d=>{const k=d.date+'|'+d.client+'|'+d.shipto+'|'+d.from;(g[k]=g[k]||{k,date:d.date,client:d.client,shipto:d.shipto,from:d.from,rows:[]}).rows.push(d)});
+  return Object.values(g).map(p=>({...p,qty:p.rows.reduce((s,r)=>s+r.qty,0)}));
+}
+let GROUPS={};
+function renderCal(){
+  const rows=filteredDis(), ym=iso(month).slice(0,7);
+  $('mTitle').textContent=month.toLocaleDateString('en-IN',{month:'long',year:'numeric'});
+  const monthRows=rows.filter(d=>d.date.startsWith(ym)), groups=groupPlans(rows.filter(d=>d.date));
+  GROUPS={};groups.forEach(g=>GROUPS[g.k]=g);
+  const wk=new Date();wk.setDate(wk.getDate()+7);const wkI=iso(wk);
+  const todayQ=rows.filter(d=>d.date===TODAY).reduce((s,d)=>s+d.qty,0);
+  const next7=rows.filter(d=>d.date>TODAY&&d.date<=wkI);
+  const undated=rows.filter(d=>!d.date).length;
+  const notReady=rows.filter(d=>d.date>=TODAY&&d.ready&&d.ready>d.date).length;
+  $('cStats').innerHTML=[
+    [groups.filter(g=>g.date.startsWith(ym)).length,'dispatches planned in '+MON[month.getMonth()]],
+    [fmtN(monthRows.reduce((s,d)=>s+d.qty,0)),'qty planned this month'],
+    [fmtN(todayQ),'qty going out today'],
+    [fmtN(next7.reduce((s,d)=>s+d.qty,0)),'qty in next 7 days ('+new Set(next7.map(d=>d.client)).size+' clients)'],
+    [notReady,'lines where Ready By is after dispatch date',notReady?'alert':''],
+    ...(undated?[[undated,'rows without a valid date','warn']]:[])
+  ].map(([b,s,c])=>'<div class="stat '+(c||'')+'"><b>'+b+'</b><span>'+esc(s)+'</span></div>').join('');
+  // grid
+  const start=new Date(month);start.setDate(1-((month.getDay()+6)%7));
+  let h=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=>'<div class="dow">'+d+'</div>').join('');
+  for(let i=0;i<42;i++){
+    const d=new Date(start);d.setDate(start.getDate()+i);const di=iso(d);
+    if(i===35&&d.getMonth()!==month.getMonth())break;
+    const gs=groups.filter(g=>g.date===di).sort((a,b)=>b.qty-a.qty), tq=gs.reduce((s,g)=>s+g.qty,0);
+    h+='<div class="day'+(d.getMonth()!==month.getMonth()?' oth':'')+(di===TODAY?' today':'')+'"><div class="dn"><span>'+d.getDate()+'</span>'+(tq?'<em>'+fmtN(tq)+'</em>':'')+'</div>'+
+      gs.map(g=>'<button class="chip'+(di<TODAY?' past':'')+'" style="--c:'+plantCol(g.from)+'" data-k="'+esc(g.k)+'"><span class="c">'+esc(g.client)+'</span><span class="l">'+fmtN(g.qty)+' · '+esc(g.shipto||'—')+'</span></button>').join('')+'</div>';
+  }
+  $('cal').innerHTML=h;
+  $('legend').innerHTML=plants().map(p=>'<span><i style="background:'+plantCol(p)+'"></i>'+esc(p==='—'?'Plant not set':p)+'</span>').join('')+'<span><i style="background:var(--pink)"></i>Today (outline)</span>';
+  // list
+  $('listTitle').textContent='Dispatch list – '+month.toLocaleDateString('en-IN',{month:'long',year:'numeric'});
+  const L=monthRows.slice().sort((a,b)=>a.date.localeCompare(b.date)||a.client.localeCompare(b.client));
+  let t='<thead><tr><th>Date</th><th>Client</th><th>Item</th><th class="n">Qty</th><th>OC No</th><th>Ship to</th><th>Ready by</th><th>Vehicle</th><th>From</th><th class="n">Order balance</th></tr></thead><tbody>';
+  if(!L.length)t+='<tr><td colspan="10" class="empty">'+(DIS.length?'No dispatches planned this month.':'The Dispatch Sheet has no rows yet. Add rows (Date, OC NO, CLIENT NAME, ITEM NAME, QTY, Ship to, Ready By, Vehicle size, From) and press Refresh.')+'</td></tr>';
+  L.forEach(d=>{const o=ordIdx[lineKey(d.oc,d.item)], late=d.ready&&d.ready>d.date;
+    t+='<tr><td>'+fmtD(d.date)+(d.date===TODAY?' <span class="badge b-bad">Today</span>':'')+'</td><td class="w">'+esc(d.client)+'</td><td class="w">'+esc(d.item)+'</td><td class="n">'+fmtN(d.qty)+'</td><td>'+esc(d.oc)+'</td><td>'+esc(d.shipto)+'</td><td'+(late?' class="np"':'')+'>'+(d.ready?fmtD(d.ready):esc(d.readyText))+'</td><td>'+esc(d.veh)+'</td><td>'+esc(d.from)+'</td><td class="n">'+(o?fmtN(o.bal):'<span style="color:var(--mut)">no match</span>')+'</td></tr>'});
+  if(L.length)t+='<tr class="tot"><td colspan="3">Total ('+L.length+' lines)</td><td class="n">'+fmtN(L.reduce((s,d)=>s+d.qty,0))+'</td><td colspan="6"></td></tr>';
+  $('dList').innerHTML=t+'</tbody>';
+}
+$('prev').onclick=()=>{month=new Date(month.getFullYear(),month.getMonth()-1,1);renderCal()};
+$('next').onclick=()=>{month=new Date(month.getFullYear(),month.getMonth()+1,1);renderCal()};
+$('tdy').onclick=()=>{month=new Date(new Date().getFullYear(),new Date().getMonth(),1);renderCal()};
+['cClient','cFrom'].forEach(id=>$(id).addEventListener('change',renderCal));
+$('cal').addEventListener('click',e=>{const c=e.target.closest('.chip');if(c)openPlan(GROUPS[c.dataset.k])});
+
+function openPlan(g){if(!g)return;
+  $('modal').innerHTML='<h3>'+esc(g.client)+'</h3><div class="meta"><span>Dispatch '+fmtD(g.date)+'</span><span>Ship to: '+esc(g.shipto||'—')+'</span><span>From: '+esc(g.from||'—')+'</span>'+(g.rows[0].veh?'<span>Vehicle: '+esc(g.rows[0].veh)+'</span>':'')+'</div>'+
+  '<div class="tw"><table class="stack"><thead><tr><th>OC No</th><th>Item</th><th class="n">Dispatch qty</th><th>Ready by</th><th class="n">Order qty</th><th class="n">Order balance</th></tr></thead><tbody>'+
+  g.rows.map(r=>{const o=ordIdx[lineKey(r.oc,r.item)];return'<tr><td>'+esc(r.oc)+'</td><td class="w">'+esc(r.item)+'</td><td class="n">'+fmtN(r.qty)+'</td><td>'+(r.ready?fmtD(r.ready):esc(r.readyText))+'</td><td class="n">'+(o?fmtN(o.qty):'–')+'</td><td class="n">'+(o?fmtN(o.bal):'–')+'</td></tr>'}).join('')+
+  '<tr class="tot"><td colspan="2">Total</td><td class="n">'+fmtN(g.qty)+'</td><td colspan="3"></td></tr></tbody></table></div><div class="foot"><button class="btn" id="mx">Close</button></div>';
+  $('ov').classList.add('show');$('mx').focus();$('mx').onclick=closeM;
+}
+const closeM=()=>$('ov').classList.remove('show');
+$('ov').addEventListener('click',e=>{if(e.target.id==='ov')closeM()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeM()});
+
+/* ---------- order register ---------- */
+let sortK='ocdate',sortUp=false;
+const COLS=[['oc','OC No'],['ocdate','OC Date'],['age','Age (d)',1],['cust','Customer'],['item','Item'],['itemid','Item ID'],['qty','Order Qty',1],['disp','Dispatched',1],['bal','Balance',1],['pct','Progress',1],['status','Status'],['next','Planned'],['shipto','Ship to'],['remark','Remark']];
+function orderRows(){
+  const q=$('oQ').value.trim().toLowerCase(),st=$('oState').value,c=$('oClient').value;
+  return ORD.filter(o=>{
+    if(c&&o.cust!==c)return false;
+    if(st==='open'&&o.state!=='open')return false;
+    if(st==='noplan'&&(o.state!=='open'||o.next))return false;
+    if(st==='tclose'&&o.state!=='tclose')return false;
+    if(st==='closed'&&o.state!=='closed')return false;
+    return!q||[o.cust,o.item,o.oc,o.itemid,o.remark,o.shipto].join(' ').toLowerCase().includes(q);
+  }).map(o=>({...o,age:o.ocdate?dayDiff(o.ocdate,TODAY):'',pct:o.qty?Math.max(0,Math.min(100,o.disp/o.qty*100)):0,nextD:o.next?o.next.date:''}))
+   .sort((a,b)=>{const k=sortK==='next'?'nextD':sortK;let x=a[k],y=b[k];const r=typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y));return sortUp?r:-r});
+}
+function renderOrders(){
+  const open=ORD.filter(o=>o.state==='open'),noplan=open.filter(o=>!o.next),tclose=ORD.filter(o=>o.state==='tclose');
+  const old=open.filter(o=>o.ocdate&&dayDiff(o.ocdate,TODAY)>60);
+  $('oStats').innerHTML=[
+    [open.length,'pending order lines ('+new Set(open.map(o=>o.oc)).size+' OCs)'],
+    [fmtN(open.reduce((s,o)=>s+o.bal,0)),'pending balance qty'],
+    [noplan.length,'pending lines with no dispatch plan',noplan.length?'alert':''],
+    [old.length,'pending lines older than 60 days',old.length?'warn':''],
+    [tclose.length,'fully dispatched, status not closed',tclose.length?'warn':'']
+  ].map(([b,s,c])=>'<div class="stat '+(c||'')+'"><b>'+b+'</b><span>'+esc(s)+'</span></div>').join('');
+  const R=orderRows();
+  let t='<thead><tr>'+COLS.map(([k,l,n])=>'<th data-k="'+k+'" class="'+(n?'n ':'')+(sortK===k?'s'+(sortUp?' up':''):'')+'">'+l+'</th>').join('')+'</tr></thead><tbody>';
+  if(!R.length)t+='<tr><td colspan="'+COLS.length+'" class="empty">'+(loaded?'No orders match these filters.':'Loading…')+'</td></tr>';
+  R.forEach(o=>{
+    const b=o.state==='closed'?'b-done':o.state==='tclose'?'b-bad':/partial/i.test(o.status)?'b-part':'b-open';
+    const ag=o.age===''?'':'<span class="'+(o.state==='open'&&o.age>60?'age-hi':o.state==='open'&&o.age>30?'age-md':'')+'">'+o.age+'</span>';
+    const pl=o.next?'<span class="pl">'+fmtD(o.next.date)+'</span>'+(o.planQty?' · '+fmtN(o.planQty):''):o.state==='open'?'<span class="np">Not planned</span>':'';
+    t+='<tr><td>'+esc(o.oc)+'</td><td>'+fmtD(o.ocdate)+'</td><td class="n">'+ag+'</td><td class="w">'+esc(o.cust)+'</td><td class="w">'+esc(o.item)+'</td><td>'+esc(o.itemid)+'</td><td class="n">'+fmtN(o.qty)+'</td><td class="n">'+fmtN(o.disp)+'</td><td class="n"'+(o.bal<0?' style="color:var(--bad)"':'')+'>'+fmtN(o.bal)+'</td><td class="n"><span class="prog"><i style="width:'+o.pct.toFixed(0)+'%"></i></span>'+o.pct.toFixed(0)+'%</td><td><span class="badge '+b+'">'+esc(o.state==='tclose'?'Dispatched – close OC':o.status)+'</span></td><td>'+pl+'</td><td>'+esc(o.shipto)+'</td><td class="w">'+esc(o.remark||(o.ddtext&&!o.ddate?o.ddtext:''))+'</td></tr>';
+  });
+  if(R.length)t+='<tr class="tot"><td colspan="6">Total ('+R.length+' lines)</td><td class="n">'+fmtN(R.reduce((s,o)=>s+o.qty,0))+'</td><td class="n">'+fmtN(R.reduce((s,o)=>s+o.disp,0))+'</td><td class="n">'+fmtN(R.reduce((s,o)=>s+o.bal,0))+'</td><td colspan="5"></td></tr>';
+  $('oTable').innerHTML=t+'</tbody>';
+  // customer summary
+  const by={};open.forEach(o=>{by[o.cust]=(by[o.cust]||0)+o.bal});
+  const arr=Object.entries(by).sort((a,b)=>b[1]-a[1]),mx=arr.length?arr[0][1]:1,cur=$('oClient').value;
+  $('cList').innerHTML=arr.length?arr.map(([c,v])=>'<button class="crow'+(c===cur?' on':'')+'" data-c="'+esc(c)+'"><span class="t"><span>'+esc(c)+'</span><span>'+fmtN(v)+'</span></span><span class="m"><i style="width:'+(v/mx*100).toFixed(1)+'%"></i></span></button>').join(''):'<p class="empty">No pending orders</p>';
+}
+$('oTable').addEventListener('click',e=>{const th=e.target.closest('th[data-k]');if(!th)return;const k=th.dataset.k;if(sortK===k)sortUp=!sortUp;else{sortK=k;sortUp=['cust','item','oc'].includes(k)}renderOrders()});
+['oQ','oState','oClient'].forEach(id=>$(id).addEventListener('input',renderOrders));
+$('cList').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(!b)return;$('oClient').value=$('oClient').value===b.dataset.c?'':b.dataset.c;renderOrders()});
+$('csv').onclick=()=>{
+  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const lines=[['OC No','OC Date','Age (days)','Customer','Item','Item ID','Order Qty','Dispatched','Balance','Status','Next Plan Date','Planned Qty','Ship to','Remark'].map(q).join(',')]
+    .concat(orderRows().map(o=>[o.oc,o.ocdate,o.age,o.cust,o.item,o.itemid,o.qty,o.disp,o.bal,o.state==='tclose'?'Dispatched - close OC':o.status,o.next?o.next.date:'',o.planQty||'',o.shipto,o.remark].map(q).join(',')));
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+lines.join('\n')],{type:'text/csv'}));a.download='Order_Register_'+TODAY+'.csv';document.body.appendChild(a);a.click();a.remove();
+};
+
+$('refresh').onclick=load;
+setInterval(load,REFRESH_MIN*60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&loaded)load()});
+setView(location.hash.slice(1));
+load();
+}
+</script>
+</body>
+</html>

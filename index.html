@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BGSG Dispatch &amp; Orders</title>
+<title>BGSG EPW Control Panel</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -89,23 +89,34 @@ h3.sec{margin:18px 0 10px;font-size:17px}
 .modal{background:var(--card);border-radius:14px;max-width:820px;width:100%;padding:18px;box-shadow:0 20px 50px rgba(0,0,0,.3)}
 .modal h3{margin:0 0 4px;font-size:20px}.meta{color:var(--mut);font-size:14px;display:flex;gap:14px;flex-wrap:wrap;margin-bottom:12px}
 .foot{display:flex;justify-content:flex-end;margin-top:12px}
+.seg{display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:4px;margin-bottom:14px;width:max-content;max-width:100%;flex-wrap:wrap}
+.seg button{border:0;background:none;font:inherit;font-weight:600;color:var(--mut);padding:8px 16px;border-radius:7px;cursor:pointer;min-height:40px}
+.seg button.on{background:var(--sea);color:#fff}
+.chart{display:flex;align-items:flex-end;gap:3px;height:220px;padding-top:18px;border-bottom:1px solid var(--line)}
+.chart .col{flex:1;display:flex;flex-direction:column-reverse;height:100%;position:relative;min-width:0}
+.chart .col i{display:block;width:100%;border-radius:2px 2px 0 0}
+.chart .col b{position:absolute;left:50%;transform:translateX(-50%);font-size:10px;font-weight:600;color:var(--mut);white-space:nowrap}
+.chart .col.today i{outline:2px solid var(--pink)}
+.xl{display:flex;gap:3px;font-size:11px;color:var(--mut);margin-top:3px}.xl span{flex:1;text-align:center;min-width:0;overflow:hidden}
+@media(max-width:600px){.chart .col b{display:none}.xl span:nth-child(even){visibility:hidden}}
+tr.zero td{color:var(--bad)}
 @media(max-width:900px){.split{grid-template-columns:minmax(0,1fr)}.cl{order:-1}}
-@media(max-width:640px){.cal{display:none}.hd h1{font-size:18px}nav{margin-left:0;width:100%}nav a{flex:1;text-align:center}}
+@media(max-width:640px){.cal{display:none}.hd h1{font-size:18px}nav{margin-left:0;width:100%}nav a{flex:1 1 30%;text-align:center;padding:8px 6px}}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 8px;padding-inline-start:8.5em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut);font-size:12px}.stack td:empty{display:none}.tw{max-height:none}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent.replace(/[▾▴]/g,'')||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
 <header><div class="hd">
-  <h1>BGSG <span>Dispatch &amp; Orders</span></h1>
+  <h1>BGSG <span>EPW Control Panel</span></h1>
   <span class="sync"><i class="dot load" id="dot"></i><span id="sync">Loading from Google Sheet…</span></span>
   <button class="hbtn" id="refresh" title="Reload from Google Sheet">↻ Refresh</button>
-  <nav><a href="#calendar" id="t-calendar">Dispatch Calendar</a><a href="#orders" id="t-orders">Order Register</a></nav>
+  <nav><a href="#calendar" id="t-calendar">Dispatch Calendar</a><a href="#orders" id="t-orders">Order Register</a><a href="#stock" id="t-stock">Stock</a><a href="#production" id="t-production">Production</a><a href="#cost" id="t-cost">Daily Cost</a></nav>
 </div></header>
 <main>
-<div id="err" class="err hidden"></div>
 
-<section id="v-calendar">
+
+<section id="v-calendar"><div id="calErr"></div>
   <div class="stats" id="cStats"></div>
   <div class="card">
     <div class="bar">
@@ -124,7 +135,7 @@ h3.sec{margin:18px 0 10px;font-size:17px}
   <div class="tw"><table class="stack" id="dList"></table></div>
 </section>
 
-<section id="v-orders" class="hidden">
+<section id="v-orders" class="hidden"><div id="ordErr"></div>
   <div class="stats" id="oStats"></div>
   <div class="split">
     <div>
@@ -146,6 +157,39 @@ h3.sec{margin:18px 0 10px;font-size:17px}
     <div class="card cl"><h3>Pending balance by customer</h3><div id="cList"></div></div>
   </div>
 </section>
+<section id="v-stock" class="hidden">
+  <div id="stErr"></div>
+  <div class="seg" id="stSeg"><button data-s="fg" class="on">FG</button><button data-s="cons">Consumable</button><button data-s="kapa">KAPA (Board)</button></div>
+  <div class="stats" id="stStats"></div>
+  <div class="bar"><input id="stQ" class="grow" placeholder="Search item, vendor / client, size, colour…" style="min-width:220px"><select id="stF"></select></div>
+  <div class="split"><div><div class="tw"><table class="stack" id="stTable"></table></div></div><div class="card cl"><h3 id="stSideT"></h3><div id="stSide"></div></div></div>
+  <h3 class="sec" id="stMovT">Recent movements</h3>
+  <div class="tw" id="stMovW"><table class="stack" id="stMov"></table></div>
+</section>
+
+<section id="v-production" class="hidden">
+  <div id="prErr"></div>
+  <div class="bar"><button class="btn" id="prPrev" aria-label="Previous month">‹</button><h2 id="prTitle"></h2><button class="btn" id="prNext" aria-label="Next month">›</button></div>
+  <div class="stats" id="prStats"></div>
+  <div class="card"><h3 style="margin:0 0 8px;font-size:16px">Sheets per day by die</h3><div class="chart" id="prChart"></div><div class="legend" id="prLeg"></div></div>
+  <h3 class="sec">Day-wise die output</h3>
+  <div class="tw"><table class="stack" id="prTable"></table></div>
+  <h3 class="sec">Job log (Die 1–4 sheets)</h3>
+  <div class="bar"><select id="prDie"><option value="">All dies</option><option>Die 1</option><option>Die 2</option><option>Die 3</option><option>Die 4</option></select></div>
+  <div class="tw"><table class="stack" id="prJobs"></table></div>
+</section>
+
+<section id="v-cost" class="hidden">
+  <div id="coErr"></div>
+  <div class="bar"><button class="btn" id="coPrev" aria-label="Previous month">‹</button><h2 id="coTitle"></h2><button class="btn" id="coNext" aria-label="Next month">›</button></div>
+  <div class="stats" id="coStats"></div>
+  <div class="split"><div class="card"><h3 style="margin:0 0 8px;font-size:16px">Total factory cost per day (₹)</h3><div class="chart" id="coChart"></div></div><div class="card cl"><h3>Cost by head this month</h3><div id="coHeads"></div></div></div>
+  <h3 class="sec">Day-wise cost</h3>
+  <div class="tw"><table class="stack" id="coTable"></table></div>
+  <h3 class="sec">Contractor job-work log</h3>
+  <div class="bar"><select id="coCon"><option value="">All contractors</option></select></div>
+  <div class="tw"><table class="stack" id="coJobs"></table></div>
+</section>
 </main>
 <div class="ov" id="ov"><div class="modal" id="modal" role="dialog" aria-modal="true"></div></div>
 
@@ -154,6 +198,8 @@ h3.sec{margin:18px 0 10px;font-size:17px}
 const SHEET_ID='1uguxhFkA0RC935Lhu8_MxnZIDZmZ4iL8i1Ph7Zi6-aM';
 const TAB_ORDERS='Order sheet', TAB_DISPATCH='Dispatch Sheet';
 const REFRESH_MIN=5;
+const STOCK_ID='1k5Rw0nLSIbtfrHft_UICFBkvp4VJRkN7PhN77n1udjg', PROD_ID='1mwJVMjA_UqYB7XmLWLdwLFkPUoqZopbSRSxN6bJ0azs', EXP_ID='18QJ4i17HIvbDLSkx6r-SeXW4OYcFb6ZA2u5owCLCO-A';
+let CONTRACT=[],COST_LABELS={};
 const PLANT_COL=['#1769c2','#ff5c8a','#13a36b','#c27a00','#7b4bd6','#0aa5b8'];
 
 const $=id=>document.getElementById(id);
@@ -169,14 +215,14 @@ const TODAY=iso(new Date());
 const dayDiff=(a,b)=>Math.round((new Date(b+'T00:00')-new Date(a+'T00:00'))/864e5);
 
 /* ---------- Google Sheet via gviz JSONP (no CORS, works from any host) ---------- */
-function gviz(sheet){
+function gviz(sheet,id,range){
   return new Promise((res,rej)=>{
     const cb='__g'+Math.random().toString(36).slice(2), s=document.createElement('script');
     const done=()=>{clearTimeout(t);try{delete window[cb]}catch(e){window[cb]=undefined}s.remove()};
     const t=setTimeout(()=>{done();rej(new Error('Google Sheet did not respond'))},25000);
     window[cb]=r=>{done();if(!r||r.status==='error'){const e=r&&r.errors&&r.errors[0];rej(new Error((e&&(e.detailed_message||e.message))||'Sheet error'))}else res(r.table)};
-    s.onerror=()=>{done();rej(new Error('Could not reach Google Sheets – check the sheet is shared “Anyone with the link can view”'))};
-    s.src='https://docs.google.com/spreadsheets/d/'+SHEET_ID+'/gviz/tq?tqx=out:json;responseHandler:'+cb+'&headers=1&sheet='+encodeURIComponent(sheet)+'&_='+Date.now();
+    s.onerror=()=>{done();rej(new Error('Not reachable – share this Google Sheet as “Anyone with the link → Viewer”'))};
+    s.src='https://docs.google.com/spreadsheets/d/'+(id||SHEET_ID)+'/gviz/tq?tqx=out:json;responseHandler:'+cb+'&headers=1&sheet='+encodeURIComponent(sheet)+(range?'&range='+range:'')+'&_='+Date.now();
     document.head.appendChild(s);
   });
 }
@@ -197,6 +243,7 @@ function toRecords(tb){
   let labels=tb.cols.map(c=>c.label||''), rows=tb.rows||[];
   if(labels.every(l=>!l)&&rows.length){labels=rows[0].c.map(c=>c?String(c.v??''):'');rows=rows.slice(1)}
   const ks=labels.map(key);
+  ks.forEach((k,i)=>{if(k&&!COST_LABELS[k])COST_LABELS[k]=labels[i].trim()});
   return rows.map(r=>{const o={};ks.forEach((k,i)=>{if(k&&!(k in o))o[k]=(r.c||[])[i]||null});return o});
 }
 const txt=c=>c==null||c.v==null?'':String(typeof c.v==='string'&&!/^Date\(/.test(c.v)?c.v:(c.f!=null?c.f:c.v)).trim();
@@ -232,19 +279,40 @@ function indexAll(){
   });
 }
 
+const SRC={
+  orders:{id:SHEET_ID,sheet:TAB_ORDERS,name:'Order sheet'},
+  dispatch:{id:SHEET_ID,sheet:TAB_DISPATCH,name:'Dispatch Sheet'},
+  fg:{id:STOCK_ID,sheet:'FG',name:'Stock – FG'},
+  cons:{id:STOCK_ID,sheet:'Consumable Item',name:'Stock – Consumable'},
+  kapa:{id:STOCK_ID,sheet:'KAPA',range:'A2:F',name:'Stock – KAPA'},
+  prod:{id:PROD_ID,sheet:'Dashboard',name:'Production Dashboard'},
+  die1:{id:PROD_ID,sheet:'Die 1',name:'Die 1'},die2:{id:PROD_ID,sheet:'Die 2',name:'Die 2'},
+  die3:{id:PROD_ID,sheet:'Die 3',name:'Die 3'},die4:{id:PROD_ID,sheet:'Die 4',name:'Die 4'},
+  cost:{id:EXP_ID,sheet:'Daily cost',range:'A2:Z',name:'Daily cost'}
+};
+const DATA={},ERR={};
 async function load(){
-  $('dot').className='dot load';$('sync').textContent='Syncing with Google Sheet…';
-  try{
-    const[o,d]=await Promise.all([gviz(TAB_ORDERS),gviz(TAB_DISPATCH)]);
-    ORD=buildOrders(toRecords(o));DIS=buildDispatch(toRecords(d));indexAll();loaded=true;
-    $('err').classList.add('hidden');$('dot').className='dot';
-    $('sync').textContent='Live from Google Sheet · synced '+new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'});
-    fillFilters();render();
-  }catch(e){
-    $('dot').className='dot err';$('sync').textContent='Sync failed';
-    $('err').textContent='Could not load the Google Sheet: '+e.message+(loaded?' (showing last loaded data)':'');$('err').classList.remove('hidden');
-    if(!loaded)render();
+  $('dot').className='dot load';$('sync').textContent='Syncing with Google Sheets…';
+  const ks=Object.keys(SRC);
+  const res=await Promise.allSettled(ks.map(k=>gviz(SRC[k].sheet,SRC[k].id,SRC[k].range)));
+  res.forEach((r,i)=>{const k=ks[i];if(r.status==='fulfilled'){DATA[k]=toRecords(r.value);delete ERR[k]}else ERR[k]=r.reason.message});
+  // contractor tabs listed in the Daily cost header
+  if(DATA.cost){
+    const names=contractorNames();
+    const cr=await Promise.allSettled(names.map(n=>gviz(n.sheet,EXP_ID,'A2:M')));
+    CONTRACT=[];cr.forEach((r,i)=>{if(r.status==='fulfilled')CONTRACT.push(...buildContract(toRecords(r.value),names[i].label))});
   }
+  if(DATA.orders)ORD=buildOrders(DATA.orders);
+  if(DATA.dispatch)DIS=buildDispatch(DATA.dispatch);
+  indexAll();loaded=true;
+  const bad=Object.keys(ERR);
+  $('dot').className='dot'+(bad.length?' err':'');
+  $('sync').textContent=(bad.length?bad.length+' sheet(s) not loading · ':'Live from Google Sheets · ')+'synced '+new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'});
+  fillFilters();render();
+}
+function errBox(keys){
+  const b=keys.filter(k=>ERR[k]);
+  return b.length?'<div class="err">'+b.map(k=>'<b>'+esc(SRC[k].name)+':</b> '+esc(ERR[k])).join('<br>')+'</div>':'';
 }
 function fillSel(id,vals,first){const s=$(id),cur=s.value;s.innerHTML='<option value="">'+first+'</option>'+vals.map(v=>'<option>'+esc(v)+'</option>').join('');if(vals.includes(cur))s.value=cur}
 function fillFilters(){
@@ -256,10 +324,11 @@ function fillFilters(){
 
 /* ---------- views ---------- */
 let view='calendar',month=new Date(new Date().getFullYear(),new Date().getMonth(),1);
-function setView(v){view=v==='orders'?'orders':'calendar';
-  ['calendar','orders'].forEach(x=>{$('v-'+x).classList.toggle('hidden',x!==view);$('t-'+x).classList.toggle('on',x===view)});render()}
+const VIEWS=['calendar','orders','stock','production','cost'];
+function setView(v){view=VIEWS.includes(v)?v:'calendar';
+  VIEWS.forEach(x=>{$('v-'+x).classList.toggle('hidden',x!==view);$('t-'+x).classList.toggle('on',x===view)});render()}
 window.addEventListener('hashchange',()=>setView(location.hash.slice(1)));
-function render(){view==='orders'?renderOrders():renderCal()}
+function render(){({calendar:renderCal,orders:renderOrders,stock:renderStock,production:renderProd,cost:renderCost})[view]()}
 
 /* ---------- calendar ---------- */
 const plants=()=>[...new Set(DIS.map(d=>d.from||'—'))];
@@ -271,6 +340,7 @@ function groupPlans(rows){
 }
 let GROUPS={};
 function renderCal(){
+  $('calErr').innerHTML=errBox(['dispatch','orders']);
   const rows=filteredDis(), ym=iso(month).slice(0,7);
   $('mTitle').textContent=month.toLocaleDateString('en-IN',{month:'long',year:'numeric'});
   const monthRows=rows.filter(d=>d.date.startsWith(ym)), groups=groupPlans(rows.filter(d=>d.date));
@@ -343,6 +413,7 @@ function orderRows(){
    .sort((a,b)=>{const k=sortK==='next'?'nextD':sortK;let x=a[k],y=b[k];const r=typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y));return sortUp?r:-r});
 }
 function renderOrders(){
+  $('ordErr').innerHTML=errBox(['orders','dispatch']);
   const open=ORD.filter(o=>o.state==='open'),noplan=open.filter(o=>!o.next),tclose=ORD.filter(o=>o.state==='tclose');
   const old=open.filter(o=>o.ocdate&&dayDiff(o.ocdate,TODAY)>60);
   $('oStats').innerHTML=[
@@ -377,6 +448,151 @@ $('csv').onclick=()=>{
     .concat(orderRows().map(o=>[o.oc,o.ocdate,o.age,o.cust,o.item,o.itemid,o.qty,o.disp,o.bal,o.state==='tclose'?'Dispatched - close OC':o.status,o.next?o.next.date:'',o.planQty||'',o.shipto,o.remark].map(q).join(',')));
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+lines.join('\n')],{type:'text/csv'}));a.download='Order_Register_'+TODAY+'.csv';document.body.appendChild(a);a.click();a.remove();
 };
+
+/* ================= helpers shared by new modules ================= */
+const monthLabel=d=>d.toLocaleDateString('en-IN',{month:'long',year:'numeric'});
+const ymOf=d=>iso(d).slice(0,7);
+const stat=(b,s,c)=>'<div class="stat '+(c||'')+'"><b>'+b+'</b><span>'+esc(s)+'</span></div>';
+const rupee=v=>'₹'+fmtN(v);
+function daysOf(m){const n=new Date(m.getFullYear(),m.getMonth()+1,0).getDate();return Array.from({length:n},(_,i)=>iso(new Date(m.getFullYear(),m.getMonth(),i+1)))}
+function chart(days,series,getSegs,fmt){
+  const tot=days.map(d=>getSegs(d).reduce((s,x)=>s+x,0)),mx=Math.max(1,...tot);
+  return '<div class="chart">'+days.map((d,i)=>{const sg=getSegs(d);
+    return '<div class="col'+(d===TODAY?' today':'')+'" title="'+esc(fmtD(d)+': '+(fmt||fmtN)(tot[i])+(series.length>1?' ('+series.map((s,j)=>s.n+' '+fmtN(sg[j])).join(', ')+')':''))+'">'+
+      sg.map((v,j)=>v>0?'<i style="height:'+(v/mx*100).toFixed(2)+'%;background:'+series[j].c+'"></i>':'').join('')+
+      (tot[i]?'<b style="bottom:calc('+(tot[i]/mx*100).toFixed(2)+'% + 2px)">'+(tot[i]>=1000?(tot[i]/1000).toFixed(tot[i]>=10000?0:1)+'k':fmtN(tot[i]))+'</b>':'')+'</div>'}).join('')+
+    '</div><div class="xl">'+days.map(d=>'<span>'+(+d.slice(8))+'</span>').join('')+'</div>';
+}
+function barRows(arr,fmt,col){const mx=Math.max(1,...arr.map(a=>Math.abs(a[1])));
+  return arr.length?arr.map(([n,v])=>'<div class="crow" style="cursor:default"><span class="t"><span>'+esc(n)+'</span><span>'+(fmt||fmtN)(v)+'</span></span><span class="m"><i style="width:'+(Math.abs(v)/mx*100).toFixed(1)+'%;background:'+(col||'var(--pink)')+'"></i></span></div>').join(''):'<p class="empty">No data</p>'}
+
+/* ================= STOCK ================= */
+let stTab='fg';
+function stockItems(recs){
+  const L=recs.map(r=>({date:cellDate(r.date),type:txt(r.type),party:txt(r.vendorclientname),item:txt(r.itemname),unit:txt(r.unit),inq:val(r.in),outq:val(r.out),remark:txt(r.remarks)}))
+    .filter(r=>r.item&&key(r.item)!=='itemname');
+  const g={};L.forEach(r=>{const k=key(r.item)+'|'+key(r.unit);const x=g[k]=g[k]||{item:r.item.trim(),unit:r.unit,inq:0,outq:0,last:'',parties:new Set(),n:0};
+    x.inq+=r.inq;x.outq+=r.outq;x.n++;if(r.party)x.parties.add(r.party.trim());if(r.date>x.last)x.last=r.date});
+  return{moves:L,items:Object.values(g).map(x=>({...x,bal:x.inq-x.outq,parties:[...x.parties].join(', ')}))};
+}
+function kapaRows(recs){
+  return recs.map(r=>({sn:txt(r.sno),size:txt(r.size).replace(/\s*[x×]\s*/i,' × '),th:txt(r.thickness),col:txt(r.colour).replace(/\s+/g,' ').trim(),qty:val(r.quantityfigure),note:txt(r.additionalhandwrittenfiguresnotes)}))
+    .filter(r=>r.size&&key(r.size)!=='size');
+}
+function renderStock(){
+  document.querySelectorAll('#stSeg button').forEach(b=>b.classList.toggle('on',b.dataset.s===stTab));
+  $('stErr').innerHTML=errBox([stTab]);
+  const q=$('stQ').value.trim().toLowerCase(),f=$('stF').value;
+  if(stTab==='kapa'){
+    const R=kapaRows(DATA.kapa||[]);
+    const ths=[...new Set(R.map(r=>r.th))].sort((a,b)=>num(a)-num(b));
+    if($('stF').dataset.t!=='kapa'){$('stF').innerHTML='<option value="">All thickness</option>'+ths.map(t=>'<option>'+esc(t)+'</option>').join('');$('stF').dataset.t='kapa'}
+    const V=R.filter(r=>(!f||r.th===f)&&(!q||[r.size,r.col,r.th,r.note].join(' ').toLowerCase().includes(q)));
+    $('stStats').innerHTML=stat(fmtN(R.reduce((s,r)=>s+r.qty,0)),'board sheets in stock')+stat(R.filter(r=>r.qty>0).length,'sizes in stock')+stat(R.filter(r=>r.qty<=0).length,'sizes at zero',R.some(r=>r.qty<=0)?'alert':'')+stat(ths.length,'thickness grades');
+    $('stTable').innerHTML='<thead><tr><th>S.No</th><th>Size (inch)</th><th class="n">Thickness</th><th>Colour</th><th class="n">Qty (sheets)</th><th>Notes</th></tr></thead><tbody>'+
+      (V.length?V.map(r=>'<tr class="'+(r.qty<=0?'zero':'')+'"><td>'+esc(r.sn)+'</td><td>'+esc(r.size)+'</td><td class="n">'+esc(r.th)+'</td><td>'+esc(r.col)+'</td><td class="n">'+fmtN(r.qty)+'</td><td class="w">'+esc(r.note)+'</td></tr>').join('')+
+      '<tr class="tot"><td colspan="4">Total ('+V.length+' sizes)</td><td class="n">'+fmtN(V.reduce((s,r)=>s+r.qty,0))+'</td><td></td></tr>':'<tr><td colspan="6" class="empty">'+(loaded?'No board rows.':'Loading…')+'</td></tr>')+'</tbody>';
+    const byT={};R.forEach(r=>byT[r.th+' mm']=(byT[r.th+' mm']||0)+r.qty);
+    const byC={};R.forEach(r=>{const c=r.col.toLowerCase().replace(/\s*-\s*|\s+/g,'-');byC[c]=(byC[c]||0)+r.qty});
+    $('stSideT').textContent='Sheets by thickness';
+    $('stSide').innerHTML=barRows(Object.entries(byT).sort((a,b)=>num(a[0])-num(b[0])),null,'var(--acc)')+'<h3 style="margin:14px 0 8px;font-size:16px">By colour</h3>'+barRows(Object.entries(byC).sort((a,b)=>b[1]-a[1]));
+    $('stMovT').classList.add('hidden');$('stMovW').classList.add('hidden');return;
+  }
+  $('stMovT').classList.remove('hidden');$('stMovW').classList.remove('hidden');
+  const {moves,items}=stockItems(DATA[stTab]||[]);
+  if($('stF').dataset.t!=='it'){$('stF').innerHTML='<option value="">All items</option><option value="in">In stock</option><option value="zero">Zero / negative</option>';$('stF').dataset.t='it'}
+  const V=items.filter(x=>(!f||(f==='in'?x.bal>0:x.bal<=0))&&(!q||[x.item,x.parties].join(' ').toLowerCase().includes(q))).sort((a,b)=>b.bal-a.bal);
+  $('stStats').innerHTML=stat(items.length,'items')+stat(fmtN(items.reduce((s,x)=>s+x.bal,0)),'total balance qty')+
+    stat(items.filter(x=>x.bal<=0).length,'items at zero / negative',items.some(x=>x.bal<=0)?'alert':'')+
+    stat(fmtN(moves.filter(m=>m.date===TODAY).reduce((s,m)=>s+m.inq,0))+' / '+fmtN(moves.filter(m=>m.date===TODAY).reduce((s,m)=>s+m.outq,0)),'in / out today');
+  $('stTable').innerHTML='<thead><tr><th>Item</th><th>Unit</th><th class="n">Total IN</th><th class="n">Total OUT</th><th class="n">Balance</th><th>Last entry</th><th>Vendor / Client</th></tr></thead><tbody>'+
+    (V.length?V.map(x=>'<tr class="'+(x.bal<=0?'zero':'')+'"><td class="w">'+esc(x.item)+'</td><td>'+esc(x.unit)+'</td><td class="n">'+fmtN(x.inq)+'</td><td class="n">'+fmtN(x.outq)+'</td><td class="n"><b>'+fmtN(x.bal)+'</b></td><td>'+fmtD(x.last)+'</td><td class="w">'+esc(x.parties)+'</td></tr>').join(''):'<tr><td colspan="7" class="empty">'+(loaded?'No items match.':'Loading…')+'</td></tr>')+'</tbody>';
+  $('stSideT').textContent='Top items by balance';
+  $('stSide').innerHTML=barRows(items.filter(x=>x.bal>0).sort((a,b)=>b.bal-a.bal).slice(0,12).map(x=>[x.item,x.bal]),null,'var(--ok)');
+  const M=moves.slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,40);
+  $('stMov').innerHTML='<thead><tr><th>Date</th><th>Vendor / Client</th><th>Item</th><th class="n">IN</th><th class="n">OUT</th><th>Remarks</th></tr></thead><tbody>'+
+    (M.length?M.map(m=>'<tr><td>'+fmtD(m.date)+'</td><td>'+esc(m.party)+'</td><td class="w">'+esc(m.item)+'</td><td class="n">'+(m.inq?fmtN(m.inq):'')+'</td><td class="n">'+(m.outq?fmtN(m.outq):'')+'</td><td class="w">'+esc(m.remark)+'</td></tr>').join(''):'<tr><td colspan="6" class="empty">No movements yet.</td></tr>')+'</tbody>';
+}
+$('stSeg').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(!b)return;stTab=b.dataset.s;$('stQ').value='';$('stF').dataset.t='';renderStock()});
+['stQ','stF'].forEach(id=>$(id).addEventListener('input',renderStock));
+
+/* ================= PRODUCTION ================= */
+const DIES=[{k:'die1',n:'Die 1',c:'#1769c2'},{k:'die2',n:'Die 2',c:'#ff5c8a'},{k:'die3',n:'Die 3',c:'#13a36b'},{k:'die4',n:'Die 4',c:'#c27a00'}];
+let prMonth=new Date(new Date().getFullYear(),new Date().getMonth(),1);
+function prodDays(){const o={};(DATA.prod||[]).forEach(r=>{const d=cellDate(r.date);if(d)o[d]=DIES.map(x=>val(r[x.k]))});return o}
+function prodJobs(){const J=[];DIES.forEach(x=>(DATA[x.k]||[]).forEach(r=>{const j={die:x.n,date:cellDate(r.date),client:txt(r.clientname),job:txt(r.jobname),ups:val(r.ups),rej:val(r.rejqty),sheets:val(r.sheetqty),remark:txt(r.remarks)};if(j.date||j.job||j.sheets)J.push(j)}));return J}
+function renderProd(){
+  $('prErr').innerHTML=errBox(['prod','die1','die2','die3','die4']);
+  $('prTitle').textContent=monthLabel(prMonth);
+  const P=prodDays(),J=prodJobs(),days=daysOf(prMonth),ym=ymOf(prMonth);
+  // if the Dashboard has no numbers for a day, fall back to summing the job log
+  const jobBy={};J.forEach(j=>{if(!j.date)return;const a=jobBy[j.date]=jobBy[j.date]||[0,0,0,0];a[DIES.findIndex(d=>d.n===j.die)]+=j.sheets});
+  const get=d=>{const a=P[d]||[0,0,0,0];return a.some(v=>v)?a:(jobBy[d]||[0,0,0,0])};
+  const tot=DIES.map((_,i)=>days.reduce((s,d)=>s+get(d)[i],0)),all=tot.reduce((a,b)=>a+b,0);
+  const worked=days.filter(d=>get(d).some(v=>v)).length, mj=J.filter(j=>j.date.startsWith(ym));
+  const rej=mj.reduce((s,j)=>s+j.rej,0);
+  $('prStats').innerHTML=stat(fmtN(all),'sheets this month')+stat(fmtN(get(TODAY).reduce((a,b)=>a+b,0)),'sheets today')+
+    stat(worked?fmtN(all/worked):'0','avg sheets per working day')+DIES.map((d,i)=>stat(fmtN(tot[i]),d.n+' this month')).join('')+stat(fmtN(rej),'rejection qty (job log)',rej?'warn':'');
+  $('prChart').innerHTML=chart(days,DIES,get);
+  $('prLeg').innerHTML=DIES.map(d=>'<span><i style="background:'+d.c+'"></i>'+d.n+'</span>').join('')+'<span><i style="background:var(--pink)"></i>Today (outline)</span>';
+  const rows=days.filter(d=>d<=TODAY||get(d).some(v=>v));
+  $('prTable').innerHTML='<thead><tr><th>Date</th>'+DIES.map(d=>'<th class="n">'+d.n+'</th>').join('')+'<th class="n">Total</th></tr></thead><tbody>'+
+    rows.map(d=>{const a=get(d);return'<tr><td>'+fmtD(d)+(d===TODAY?' <span class="badge b-bad">Today</span>':'')+'</td>'+a.map(v=>'<td class="n">'+(v?fmtN(v):'–')+'</td>').join('')+'<td class="n"><b>'+fmtN(a.reduce((x,y)=>x+y,0))+'</b></td></tr>'}).reverse().join('')+
+    '<tr class="tot"><td>Month total</td>'+tot.map(v=>'<td class="n">'+fmtN(v)+'</td>').join('')+'<td class="n">'+fmtN(all)+'</td></tr></tbody>';
+  const dsel=$('prDie').value,V=J.filter(j=>(!dsel||j.die===dsel)&&(!j.date||j.date.startsWith(ym))).sort((a,b)=>b.date.localeCompare(a.date));
+  $('prJobs').innerHTML='<thead><tr><th>Date</th><th>Die</th><th>Client</th><th>Job name</th><th class="n">UPS</th><th class="n">Sheet qty</th><th class="n">Rej qty</th><th>Remarks</th></tr></thead><tbody>'+
+    (V.length?V.map(j=>'<tr><td>'+fmtD(j.date)+'</td><td>'+esc(j.die)+'</td><td class="w">'+esc(j.client)+'</td><td class="w">'+esc(j.job)+'</td><td class="n">'+(j.ups||'')+'</td><td class="n">'+fmtN(j.sheets)+'</td><td class="n">'+(j.rej?fmtN(j.rej):'')+'</td><td class="w">'+esc(j.remark)+'</td></tr>').join('')+
+      '<tr class="tot"><td colspan="5">Total ('+V.length+' jobs)</td><td class="n">'+fmtN(V.reduce((s,j)=>s+j.sheets,0))+'</td><td class="n">'+fmtN(V.reduce((s,j)=>s+j.rej,0))+'</td><td></td></tr>'
+      :'<tr><td colspan="8" class="empty">No jobs entered in the Die 1–4 sheets for this month yet.</td></tr>')+'</tbody>';
+}
+$('prPrev').onclick=()=>{prMonth=new Date(prMonth.getFullYear(),prMonth.getMonth()-1,1);renderProd()};
+$('prNext').onclick=()=>{prMonth=new Date(prMonth.getFullYear(),prMonth.getMonth()+1,1);renderProd()};
+$('prDie').addEventListener('change',renderProd);
+
+/* ================= DAILY COST ================= */
+const OVERHEAD=['ownlabour','dailyexpanse','dailyexpense','tea','snacks','water'];
+let coMonth=new Date(new Date().getFullYear(),new Date().getMonth(),1);
+function costCols(){const r=(DATA.cost||[])[0]||{};return Object.keys(r).filter(k=>k&&k!=='date'&&k!=='totalfactorycost')}
+function contractorNames(){
+  // labels come from the header row; contractor tabs are named like the columns
+  return costCols().filter(k=>!OVERHEAD.includes(k)).map(k=>({label:COST_LABELS[k]||k,sheet:(COST_LABELS[k]||k).trim()}));
+}
+function buildContract(recs,name){
+  return recs.map(r=>({con:name.trim(),date:cellDate(r.date),sku:txt(r.sku),client:txt(r.clientname),item:txt(r.itemname),form:val(r.formingqty),rej:val(r.rejbox),fin:val(r.finalpack),rate:val(r.rate),amt:val(r.amount),reason:txt(r.reason),dn:val(r.dabitnote)}))
+    .filter(j=>j.date&&(j.form||j.fin||j.amt));
+}
+function renderCost(){
+  $('coErr').innerHTML=errBox(['cost']);
+  $('coTitle').textContent=monthLabel(coMonth);
+  const cols=costCols(),days=daysOf(coMonth),ym=ymOf(coMonth);
+  const byDay={};(DATA.cost||[]).forEach(r=>{const d=cellDate(r.date);if(!d)return;
+    const heads=cols.map(k=>val(r[k]));const t=r.totalfactorycost&&r.totalfactorycost.v!=null?val(r.totalfactorycost):heads.reduce((a,b)=>a+b,0);byDay[d]={t,heads}});
+  const tOf=d=>byDay[d]?byDay[d].t:0;
+  const mTot=days.reduce((s,d)=>s+tOf(d),0),worked=days.filter(d=>tOf(d)>0).length;
+  const headTot=cols.map((k,i)=>[COST_LABELS[k]||k,days.reduce((s,d)=>s+(byDay[d]?byDay[d].heads[i]:0),0)]).filter(h=>h[1]);
+  const mj=CONTRACT.filter(j=>j.date.startsWith(ym)),fin=mj.reduce((s,j)=>s+j.fin,0),form=mj.reduce((s,j)=>s+j.form,0),rejB=mj.reduce((s,j)=>s+j.rej,0);
+  $('coStats').innerHTML=stat(rupee(mTot),'factory cost this month')+stat(rupee(tOf(TODAY)),'cost today')+stat(rupee(worked?mTot/worked:0),'avg per working day')+
+    stat(fmtN(fin),'boxes final-packed (contractors)')+stat(form?(rejB/form*100).toFixed(1)+'%':'–','contractor rejection',rejB/form>0.05?'warn':'');
+  $('coChart').innerHTML=chart(days,[{n:'Cost',c:'var(--acc)'}],d=>[tOf(d)],rupee);
+  $('coHeads').innerHTML=barRows(headTot.sort((a,b)=>b[1]-a[1]),rupee);
+  const hcols=cols.filter((k,i)=>days.some(d=>byDay[d]&&byDay[d].heads[i]));
+  const idx=hcols.map(k=>cols.indexOf(k));
+  const rows=days.filter(d=>tOf(d)>0||d===TODAY).reverse();
+  $('coTable').innerHTML='<thead><tr><th>Date</th><th class="n">Total factory cost</th>'+hcols.map(k=>'<th class="n">'+esc(COST_LABELS[k]||k)+'</th>').join('')+'</tr></thead><tbody>'+
+    (rows.length?rows.map(d=>'<tr><td>'+fmtD(d)+'</td><td class="n"><b>'+rupee(tOf(d))+'</b></td>'+idx.map(i=>{const v=byDay[d]?byDay[d].heads[i]:0;return'<td class="n">'+(v?fmtN(v):'–')+'</td>'}).join('')+'</tr>').join('')+
+      '<tr class="tot"><td>Month total</td><td class="n">'+rupee(mTot)+'</td>'+idx.map(i=>'<td class="n">'+fmtN(days.reduce((s,d)=>s+(byDay[d]?byDay[d].heads[i]:0),0))+'</td>').join('')+'</tr>'
+      :'<tr><td colspan="2" class="empty">'+(loaded?'No cost entered for this month.':'Loading…')+'</td></tr>')+'</tbody>';
+  const cs=$('coCon'),cur=cs.value,names=[...new Set(CONTRACT.map(j=>j.con))];
+  cs.innerHTML='<option value="">All contractors</option>'+names.map(n=>'<option>'+esc(n)+'</option>').join('');if(names.includes(cur))cs.value=cur;
+  const V=mj.filter(j=>!cs.value||j.con===cs.value).sort((a,b)=>b.date.localeCompare(a.date));
+  $('coJobs').innerHTML='<thead><tr><th>Date</th><th>Contractor</th><th>Client</th><th>Item</th><th>SKU</th><th class="n">Forming</th><th class="n">Rej box</th><th class="n">Final pack</th><th class="n">Rate</th><th class="n">Amount</th><th>Reason</th></tr></thead><tbody>'+
+    (V.length?V.map(j=>'<tr><td>'+fmtD(j.date)+'</td><td>'+esc(j.con)+'</td><td>'+esc(j.client)+'</td><td class="w">'+esc(j.item)+'</td><td>'+esc(j.sku)+'</td><td class="n">'+fmtN(j.form)+'</td><td class="n">'+(j.rej?fmtN(j.rej):'')+'</td><td class="n">'+fmtN(j.fin)+'</td><td class="n">'+j.rate+'</td><td class="n">'+rupee(j.amt)+'</td><td class="w">'+esc(j.reason)+'</td></tr>').join('')+
+      '<tr class="tot"><td colspan="5">Total ('+V.length+' entries)</td><td class="n">'+fmtN(V.reduce((s,j)=>s+j.form,0))+'</td><td class="n">'+fmtN(V.reduce((s,j)=>s+j.rej,0))+'</td><td class="n">'+fmtN(V.reduce((s,j)=>s+j.fin,0))+'</td><td></td><td class="n">'+rupee(V.reduce((s,j)=>s+j.amt,0))+'</td><td></td></tr>'
+      :'<tr><td colspan="11" class="empty">No contractor entries this month.</td></tr>')+'</tbody>';
+}
+$('coPrev').onclick=()=>{coMonth=new Date(coMonth.getFullYear(),coMonth.getMonth()-1,1);renderCost()};
+$('coNext').onclick=()=>{coMonth=new Date(coMonth.getFullYear(),coMonth.getMonth()+1,1);renderCost()};
+$('coCon').addEventListener('change',renderCost);
 
 $('refresh').onclick=load;
 setInterval(load,REFRESH_MIN*60000);
